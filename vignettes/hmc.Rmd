@@ -1,0 +1,155 @@
+---
+title: "04-hmc: Hamiltonian Monte Carlo (HMC)"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{04-hmc}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  fig.width = 6,
+  fig.height = 4
+)
+```
+
+## Overview
+
+This vignette demonstrates **Hamiltonian Monte Carlo (HMC)** implemented as `hmc()` in
+**SA25204150**.
+
+HMC uses auxiliary momentum variables and simulates Hamiltonian dynamics using a
+leapfrog integrator, followed by a Metropolis correction. It often mixes much faster
+than random-walk MH in moderate dimensions.
+
+```{r}
+library(SA25204150)
+```
+
+## Algorithm
+
+Let the target density be \(\pi(x)\) on \(\mathbb{R}^d\), with log density \(\log \pi(x)\)
+and gradient \(\nabla \log \pi(x)\). Introduce momentum \(p \sim N(0, M)\), where \(M\) is
+a (symmetric positive definite) mass matrix.
+
+Define the Hamiltonian:
+\[
+H(x,p) = -\log \pi(x) + \frac12 p^\top M^{-1} p.
+\]
+
+Given step size \(\epsilon\) and \(L\) leapfrog steps, one HMC iteration proposes \((x',p')\)
+using the leapfrog integrator:
+
+1. \(p \leftarrow p + \frac{\epsilon}{2}\nabla\log\pi(x)\)
+2. Repeat \(L\) times:
+   - \(x \leftarrow x + \epsilon M^{-1}p\)
+   - \(p \leftarrow p + \epsilon \nabla\log\pi(x)\) (full steps except last)
+3. Final half step: \(p \leftarrow p + \frac{\epsilon}{2}\nabla\log\pi(x)\)
+4. Flip momentum \(p \leftarrow -p\) (for reversibility)
+5. Accept with probability \(\min\{1, \exp(-H(x',p') + H(x,p))\}\).
+
+## Example 1: 2D standard normal
+
+Target: \(N(0, I_2)\). We use
+\[
+\log\pi(x) = -\frac12 \|x\|^2 + C,\qquad \nabla\log\pi(x) = -x.
+\]
+
+```{r}
+set.seed(1)
+
+logpi <- function(x) -0.5 * sum(x^2)
+grad  <- function(x) -x
+
+out <- hmc(
+  log_target = logpi,
+  grad_log_target = grad,
+  x0 = c(10, -10),
+  n_iter = 8000,
+  step_size = 0.25,
+  n_leapfrog = 20,
+  burnin = 1000,
+  thin = 2
+)
+
+colMeans(out$draws)
+out$accept_rate
+```
+
+Trace plots:
+
+```{r}
+par(mfrow = c(1, 2))
+plot(out$draws[, 1], type = "l", main = "Trace x1", xlab = "kept iter", ylab = "")
+plot(out$draws[, 2], type = "l", main = "Trace x2", xlab = "kept iter", ylab = "")
+par(mfrow = c(1, 1))
+```
+
+Histograms:
+
+```{r}
+par(mfrow = c(1, 2))
+hist(out$draws[, 1], breaks = 30, main = "x1", xlab = "")
+hist(out$draws[, 2], breaks = 30, main = "x2", xlab = "")
+par(mfrow = c(1, 1))
+```
+
+## Example 2: Diagonal mass matrix
+
+You can pass a diagonal mass matrix as a numeric vector. This rescales the momentum
+(and thus the effective step sizes) across coordinates.
+
+```{r}
+set.seed(1)
+
+mass_diag <- c(4, 0.25)
+
+out2 <- hmc(
+  log_target = logpi,
+  grad_log_target = grad,
+  x0 = c(0, 0),
+  n_iter = 8000,
+  step_size = 0.25,
+  n_leapfrog = 20,
+  mass = mass_diag,
+  burnin = 1000,
+  thin = 2
+)
+
+out2$accept_rate
+colMeans(out2$draws)
+```
+
+## Tuning: step size and leapfrog steps
+
+- If `step_size` is too large or `n_leapfrog` too big, the leapfrog integration error grows,
+  decreasing acceptance.
+- If they are too small, acceptance is high but exploration per iteration may be limited.
+
+A quick experiment (short runs) to compare acceptance rates:
+
+```{r}
+set.seed(1)
+
+grid <- expand.grid(step_size = c(0.15, 0.25, 0.35),
+                    n_leapfrog = c(10, 20, 30))
+acc <- numeric(nrow(grid))
+
+for (i in seq_len(nrow(grid))) {
+  tmp <- hmc(logpi, grad, x0 = c(0, 0),
+             n_iter = 3000, burnin = 500, thin = 2,
+             step_size = grid$step_size[i],
+             n_leapfrog = grid$n_leapfrog[i])
+  acc[i] <- tmp$accept_rate
+}
+
+cbind(grid, accept_rate = acc)
+```
+
+## Notes
+
+- HMC requires gradients. If gradients are unavailable, use random-walk MH.
+- Both leapfrog integration and the MH correction are computed in compiled code for speed.

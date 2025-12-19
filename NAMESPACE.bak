@@ -1,0 +1,3 @@
+useDynLib(SA25204150, .registration = TRUE)
+importFrom(Rcpp, evalCpp)
+export(rw_mh)

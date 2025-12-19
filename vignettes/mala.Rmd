@@ -1,0 +1,142 @@
+---
+title: "03-mala: Metropolis Adjusted Langevin Algorithm (MALA)"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{03-mala}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  fig.width = 6,
+  fig.height = 4
+)
+```
+
+## Overview
+
+This vignette demonstrates the **Metropolis Adjusted Langevin Algorithm (MALA)** implemented in
+`mala()` in **SA25204150**.
+
+MALA is a Metropolis–Hastings method that uses gradient information of the log target density
+to construct more informed proposals, often mixing faster than a simple random-walk MH in moderate
+dimensions.
+
+```{r}
+library(SA25204150)
+```
+
+## Algorithm (multivariate MALA)
+
+Let the target be \(\pi(x)\) on \(\mathbb{R}^d\), with log density \(\log\pi(x)\) and gradient
+\(\nabla\log\pi(x)\). Given a step size \(s > 0\), define \(h = s^2\).
+
+MALA proposal:
+\[
+x' = x + \frac{h}{2} M \nabla \log\pi(x) + \sqrt{h}\,L z, \qquad z\sim N(0,I), \quad LL^\top = M,
+\]
+where \(M\) is a symmetric positive definite preconditioning matrix (default \(M=I\)).
+
+Since the proposal is generally non-symmetric, the MH correction uses:
+\[
+\alpha(x,x') = \min\{1, \exp(\log\pi(x')-\log\pi(x) + \log q(x\mid x') - \log q(x'\mid x))\}.
+\]
+
+## Example 1: 2D standard normal
+
+Target: \(N(0, I_2)\). We use
+\[
+\log\pi(x) = -\frac12 \|x\|^2 + C,\qquad \nabla\log\pi(x) = -x.
+\]
+
+```{r}
+set.seed(1)
+
+logpi <- function(x) -0.5 * sum(x^2)
+grad  <- function(x) -x
+
+out <- mala(
+  log_target = logpi,
+  grad_log_target = grad,
+  x0 = c(10, -10),
+  n_iter = 8000,
+  step_size = 0.7,
+  burnin = 1000,
+  thin = 2
+)
+
+colMeans(out$draws)
+out$accept_rate
+```
+
+Trace plots:
+
+```{r}
+par(mfrow = c(1, 2))
+plot(out$draws[, 1], type = "l", main = "Trace x1", xlab = "kept iter", ylab = "")
+plot(out$draws[, 2], type = "l", main = "Trace x2", xlab = "kept iter", ylab = "")
+par(mfrow = c(1, 1))
+```
+
+Histograms:
+
+```{r}
+par(mfrow = c(1, 2))
+hist(out$draws[, 1], breaks = 30, main = "x1", xlab = "")
+hist(out$draws[, 2], breaks = 30, main = "x2", xlab = "")
+par(mfrow = c(1, 1))
+```
+
+## Example 2: Preconditioning (optional)
+
+You can set a preconditioning matrix \(M\) (SPD). For example, use a diagonal matrix to scale
+different coordinates differently.
+
+```{r}
+set.seed(1)
+
+M <- diag(c(4, 0.25))  # scales x1 up, x2 down
+
+out_pc <- mala(
+  log_target = logpi,
+  grad_log_target = grad,
+  x0 = c(10, -10),
+  n_iter = 8000,
+  step_size = 0.7,
+  precond = M,
+  burnin = 1000,
+  thin = 2
+)
+
+out_pc$accept_rate
+colMeans(out_pc$draws)
+```
+
+## Step size tuning
+
+- If `step_size` is too small: acceptance rate is high but exploration is slow.
+- If `step_size` is too large: acceptance rate becomes very low and the chain may get stuck.
+
+A simple tuning strategy is to try a few values and compare trace plots and acceptance rates.
+
+```{r}
+set.seed(1)
+
+steps <- c(0.2, 0.5, 0.8, 1.2)
+acc <- numeric(length(steps))
+
+for (i in seq_along(steps)) {
+  tmp <- mala(logpi, grad, x0 = c(0, 0), n_iter = 4000,
+              step_size = steps[i], burnin = 500, thin = 2)
+  acc[i] <- tmp$accept_rate
+}
+cbind(step_size = steps, accept_rate = acc)
+```
+
+## Notes
+
+- MALA requires the gradient of \(\log\pi(x)\). If gradients are unavailable, use random-walk MH.
+- Both the proposal and MH correction are computed in compiled code for speed.

@@ -1,0 +1,16 @@
+Package: SA25204150
+Type: Package
+Title: MCMC Algorithms with Rcpp Acceleration
+Version: 0.1.0
+Authors@R: person("wlm", "", role = c("aut", "cre"), email = "wlm@example.com")
+Description: Implements standard MCMC algorithms (e.g., random-walk Metropolis-Hastings) with Rcpp/RcppArmadillo acceleration.
+License: MIT + file LICENSE
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
+RoxygenNote: 7.3.3
+Imports: Rcpp
+LinkingTo: Rcpp, RcppArmadillo
+Suggests:
+    knitr,
+    rmarkdown
+VignetteBuilder: knitr

@@ -1,0 +1,139 @@
+---
+title: "01-mh: Metropolis--Hastings (MH) in SA25204150"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{01-mh}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  fig.width = 6,
+  fig.height = 4
+)
+```
+
+## Overview
+
+This vignette illustrates the usage of the MH samplers in **SA25204150**:
+
+- `mh(..., kernel = "random_walk")`: Gaussian random-walk MH (compiled backend).
+- `mh(..., kernel = "custom")`: MH with a user-specified proposal (compiled backend).
+
+```{r}
+library(SA25204150)
+```
+
+## Algorithm recap (multivariate MH)
+
+Let the target be an (unnormalized) density \(\pi(x)\) on \(\mathbb{R}^d\).
+At iteration \(t\), given current state \(x_t\):
+
+1. Propose \(x' \sim q(\cdot \mid x_t)\)
+2. Accept with probability
+\[
+\alpha(x_t,x') =
+\min\left\{1,\exp\big(\log\pi(x')-\log\pi(x_t) + \log q(x_t\mid x') - \log q(x'\mid x_t)\big)\right\}.
+\]
+
+### Random-walk Gaussian proposal
+
+For `kernel = "random_walk"`:
+\[
+x' = x_t + Lz,\quad z\sim N(0,I),\quad LL^\top = \Sigma,
+\]
+so \(q(x'\mid x_t)=N(x_t,\Sigma)\) is symmetric and the proposal terms cancel.
+
+## Example 1: Random-walk MH (1D standard normal)
+
+```{r}
+set.seed(1)
+
+logpi_1d <- function(x) dnorm(x[1], 0, 1, log = TRUE)
+
+out1 <- mh(
+  log_target = logpi_1d,
+  x0 = 0,
+  n_iter = 6000,
+  kernel = "random_walk",
+  proposal_sd = 1,
+  burnin = 1000,
+  thin = 2
+)
+
+c(mean = mean(out1$draws[, 1]),
+  sd   = sd(out1$draws[, 1]),
+  acc  = out1$accept_rate)
+```
+
+```{r}
+par(mfrow = c(1, 2))
+plot(out1$draws[, 1], type = "l", main = "Trace (1D)", xlab = "kept iter", ylab = "x")
+hist(out1$draws[, 1], breaks = 30, main = "Histogram (1D)", xlab = "x")
+par(mfrow = c(1, 1))
+```
+
+## Example 2: Random-walk MH (2D standard normal)
+
+Target: \(N(0,I_2)\), i.e. \(\log\pi(x) = -\tfrac12\|x\|^2 + C\).
+
+```{r}
+set.seed(1)
+
+logpi_2d <- function(x) -0.5 * sum(x^2)
+
+out2 <- mh(
+  log_target = logpi_2d,
+  x0 = c(0, 0),
+  n_iter = 8000,
+  kernel = "random_walk",
+  step_cov = diag(2) * 1.0^2,
+  burnin = 1000,
+  thin = 2
+)
+
+colMeans(out2$draws)
+out2$accept_rate
+```
+
+```{r}
+par(mfrow = c(1, 2))
+plot(out2$draws[, 1], type = "l", main = "Trace x1 (2D)", xlab = "kept iter", ylab = "x1")
+plot(out2$draws[, 2], type = "l", main = "Trace x2 (2D)", xlab = "kept iter", ylab = "x2")
+par(mfrow = c(1, 1))
+```
+
+## Example 3: Custom MH (user-specified proposal)
+
+Independent proposal \(q(y)=N(0, 9I_2)\). Provide both `rproposal` and `dproposal(y, x)`
+(returning \(\log q(y\mid x)\); here it does not depend on \(x\)).
+
+```{r}
+set.seed(1)
+
+rproposal <- function(x) rnorm(length(x), mean = 0, sd = 3)
+dproposal <- function(y, x, data = NULL) sum(dnorm(y, mean = 0, sd = 3, log = TRUE))
+
+out3 <- mh(
+  log_target = logpi_2d,
+  x0 = c(0, 0),
+  n_iter = 8000,
+  kernel = "custom",
+  rproposal = rproposal,
+  dproposal = dproposal,
+  burnin = 1000,
+  thin = 2
+)
+
+out3$accept_rate
+colMeans(out3$draws)
+```
+
+## Notes on tuning
+
+For random-walk MH, the scale (`proposal_sd` or `step_cov`) controls mixing:
+small steps mix slowly; large steps reduce acceptance. In practice, tune using
+trace plots and acceptance rates.
