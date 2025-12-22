@@ -6,7 +6,7 @@
 \alias{SA25204150-package}
 \title{SA25204150: MCMC algorithms with Rcpp acceleration}
 \description{
-Implements standard MCMC algorithms (e.g., random-walk Metropolis-Hastings) with Rcpp/RcppArmadillo acceleration.
+Implements standard MCMC algorithms (e.g., random-walk Metropolis-Hastings) with Rcpp acceleration.
 }
 \author{
 \strong{Maintainer}: wlm \email{wlm@example.com}
