@@ -1,0 +1,572 @@
+---
+title: "06-hw: homework for SA25204150"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{06-hw}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+# Questioin
+Use the R package knitr to produce at least 3 examples. For each example, texts should mix with figures and/or tables. Better to have mathematical formulas.
+ 
+# Answer
+
+## Example 1: Generate a dataset for classifier.
+We generate the data points as follows:
+
+The first cluster (class 0) is generated as follows:
+
+\[
+\mathbf{x}_1 = \mathcal{N}(\mu_1, \sigma_1)
+\]
+
+where \(\mu_1 = (-1, -1)\) is the mean vector and \(\sigma_1 = \begin{pmatrix} 0.6 & 0 \\ 0 & 0.6 \end{pmatrix}\) is the covariance matrix.
+
+The second cluster (class 1) is generated similarly:
+
+\[
+\mathbf{x}_2 = \mathcal{N}(\mu_2, \sigma_2)
+\]
+
+where \(\mu_2 = (1, 1)\) and \(\sigma_2 = \begin{pmatrix} 0.6 & 0 \\ 0 & 0.6 \end{pmatrix}\).
+
+
+```{r}
+
+n <- 200
+x1 <- cbind(rnorm(n/2, -1, 0.6), rnorm(n/2, -1, 0.6))
+x2 <- cbind(rnorm(n/2,  1, 0.6), rnorm(n/2,  1, 0.6))
+X  <- rbind(x1, x2)
+y  <- factor(c(rep(0, n/2), rep(1, n/2)))
+plot(X, col = y, pch = 19, main = "Two Gaussians")
+legend("topleft", c("0", "1"), col = 1:2, pch = 19)
+
+```
+
+
+## Example 2: Linear Regression and Model Summary
+
+In this example, we generate a dataset with a linear relationship between the features and perform a linear regression analysis.
+
+The relationship between the independent variable \(X\)and dependent variable \(Y\)is described by the equation: \[Y = \beta_0+\beta_1X+\epsilon\]
+where \(\beta_0 = 2\), \(\beta_1=3\) and \(\epsilon\sim\mathcal{N}(0,1)\)
+
+```{r}
+set.seed(123)
+
+n <- 100
+X <- rnorm(n)
+Y <- 2 + 3 * X + rnorm(n)
+
+
+model <- lm(Y ~ X)
+
+
+plot(X, Y, main = "Linear Regression Example", xlab = "X", ylab = "Y")
+abline(model, col = "red")
+
+
+model_summary <- summary(model)
+knitr::kable(model_summary$coefficients, caption = "Table: Coefficients of the Linear Regression Model")
+
+```
+ 
+ 
+## Example 3: Summary Statistics and Histogram
+In this example, we generate data from a normal distribution and provide both a summary table and a histogram. The data follows a normal distribution \(\mathcal{N}(0,1)\), and the standard deviation 
+$\sigma$ is calculated as:
+\[\sigma = \sqrt{\frac{1}{n-1}\sum_{i=1}^{n}(x_i - \bar{x})^2}\]
+ 
+```{r}
+
+set.seed(456)
+data <- rnorm(1000)
+
+
+summary_stats <- summary(data)
+
+
+summary_df <- as.data.frame(t(summary_stats))
+
+
+knitr::kable(summary_df, caption = "Table: Summary Statistics")
+
+
+
+hist(data, main = "Histogram of Normal Distribution", xlab = "Value", col = "lightblue", breaks = 30)
+
+
+```
+
+# Question
+
+The Rayleigh density is \[
+f(x)=\frac{x}{\sigma^{2}} e^{-x^{2}/(2\sigma^{2})}, \qquad x \ge 0,\ \sigma>0.
+\]
+
+Develop an algorithm to generate random samples from a $\text{Rayleigh}(\sigma)$ distribution. Generate $\text{Rayleigh}(\sigma)$ samples for several choices of $\sigma>0$ and check that the mode of the generated samples is close to the theoretical mode $\sigma$ (inspect the histogram).
+
+
+
+# Answer
+
+Calculate the distribution function 
+\[
+F(x) = \int_{-\infty}^{x} f(x)\, \mathrm{d}x = \begin{cases}
+0,&x\leq 0,\\
+1-\mathrm{e}^{-\frac{x^2}{2\sigma^2}}, & x>0.
+\end{cases}
+\] 
+Take the inverse function $F^{-1} (x) = \sqrt{-2\sigma^2\log (1-x)}$. Using the inverse transform method.
+
+```{r}
+F<-function(x,Sigma){
+  return(sqrt(-2*Sigma^2*log(1-x)))
+}
+
+mode_density <- function(x, bw = "nrd0", na.rm = TRUE) {
+  if (na.rm) x <- x[!is.na(x)]
+  if (length(x) < 2) return(NA_real_)
+  d <- density(x, bw = bw)
+  d$x[which.max(d$y)]
+}
+
+set.seed(123)
+n<-10000
+sigmas <- c(0.5, 1, 2)
+u<-runif(n)
+for (s in sigmas){
+  x<-F(u,s)
+  m<-mode_density(x)
+  hist(x, breaks = 60, probability = TRUE,
+       main = paste0("Rayleigh(σ=", s, ") | mode≈", round(m,5)),
+       xlab = "x")
+  curve((x/(s^2)) * exp(-x^2/(2*s^2)), add = TRUE, lwd = 2)
+  abline(v = s, lwd = 2, lty = 2)
+  legend("topright", legend = c("theory f(x)", "theoretical mode = σ"),
+         lwd = c(2,2), lty = c(1,2), bty = "n")
+}
+```
+
+# Question
+
+A discrete random variable $X$ has probability mass function
+
+$$
+\begin{array}{cccccc}
+x     & 0   & 1   & 2   & 3   & 4   \\ \hline
+p(x)  & 0.1 & 0.2 & 0.2 & 0.2 & 0.3
+\end{array}
+$$
+
+Use the inverse transform method to generate a random sample of size 1000 from the distribution of $X$. Construct a relative frequency table and compare the empirical with the theoretical probabilities. Repeat using the R `sample` function.
+
+# Answer
+
+```{r}
+x<-c(0,1,2,3,4)
+p<-c(0.1,0.2,0.2,0.2,0.3)
+cp<-cumsum(p)
+n<-1000
+set.seed(123)
+u<-runif(n)
+r<-x[findInterval(u,cp)+1]
+ct<-table(r)
+ct[c("0","1","2","3","4")]<-ct[c("0","1","2","3","4")]/n
+
+
+df <- data.frame(
+  x = x,
+  empirical = as.numeric(ct),
+  theoretical = p
+)
+
+print(df, digits = 3)
+
+r_samp <- sample(x, size = n, replace = TRUE, prob = p)
+ct_samp<-table(r_samp)
+ct_samp[c("0","1","2","3","4")]<-ct_samp[c("0","1","2","3","4")]/n
+
+df_samp <- data.frame(
+  x = x,
+  empirical = as.numeric(ct_samp),
+  theoretical = p
+)
+print(df_samp, digits = 3)
+```
+# Question
+Write a function to generate a random sample of size \(n\) from the \(\text{Beta}(a,b)\) distribution by the acceptance-rejection method. Generate a random sample of size 1000 from the \(\text{Beta}(3,2)\) distribution. Graph the histogram of the sample with the theoretical \(\text{Beta}(3,2)\) density superimposed.
+
+# Answer
+The density function of Beta(3,2) distribution is \(f(x) = 12x^2(1-x)\), the derivative is \(f'(x) = 12(2x-3x^2)\), the maximum of \(f\) is \(f(\frac{2}{3}) = \frac{16}{9}\), then take \(c = \frac{16}{9}\), \(g(x) = 1\), using the acceptance-rejection method. 
+
+```{r}
+n<-1000
+c<-16/9
+N<-round(n*(c+0.1))
+u<-runif(N)
+x<-runif(N)
+y<-x[12*x^2*(1-x)/c>u][1:n]
+hist(y,breaks = 35,probability = TRUE, main = "Beta(3,2) distributioin")
+curve(12*x^2*(1-x),add = TRUE,lwd = 2)
+legend("topright",legend = "theory f(x)",lwd = 2,lty = 1,bty = "n")
+
+```
+
+# Question
+Generate a random sample of size 1000 from a normal location mixture. The components of the mixture have \(N(0,1)\) and \(N(3,1)\) distributions with mixing probabilities \(p_1\) and \(p_2 = 1 - p_1\). Graph the histogram of the sample with density superimposed, for \(p_1 = 0.75\). Repeat with different values for \(p_1\) and observe whether the empirical distribution of the mixture appears to be bimodal. Make a conjecture about the values of \(p_1\) that produce bimodal mixtures.
+
+
+# Answer
+```{r}
+
+
+rmix_norm <- function(n, p1, mu = c(0, 3), sd = c(1, 1)) {
+  z <- rbinom(n, 1, p1)               # 1 -> 选第一分量
+  rnorm(n, mean = ifelse(z == 1, mu[1], mu[2]),
+            sd   = ifelse(z == 1, sd[1], sd[2]))
+}
+
+
+dmix_norm <- function(x, p1, mu = c(0, 3), sd = c(1, 1)) {
+  p1*dnorm(x, mu[1], sd[1]) + (1-p1)*dnorm(x, mu[2], sd[2])
+}
+
+
+plot_mixture <- function(x, p1, mu = c(0, 3), sd = c(1, 1),
+                         breaks = "FD", main = NULL) {
+  if (is.null(main)) main <- sprintf("Mixture N(0,1) & N(3,1), p1 = %.2f", p1)
+  hist(x, breaks = breaks, prob = TRUE, col = "gray90",
+       border = "white", xlab = "x", main = main)
+  curve(dmix_norm(x, p1, mu, sd), add = TRUE, lwd = 2)
+  curve(p1*dnorm(x, mu[1], sd[1]), add = TRUE, lwd = 2, lty = 2)
+  curve((1-p1)*dnorm(x, mu[2], sd[2]), add = TRUE, lwd = 2, lty = 2)
+  legend("topright",
+         legend = c("mixture density", "components"),
+         lwd = c(2,2), lty = c(1,2), bty = "n")
+}
+
+
+is_bimodal <- function(x, bw = "nrd0", adjust = 1) {
+  d <- density(x, bw = bw, adjust = adjust)
+  idx <- which(diff(sign(diff(d$y))) == -2) + 1   
+  length(idx) >= 2
+}
+
+
+
+n  <- 1000
+p1 <- 0.75
+x  <- rmix_norm(n, p1)
+
+plot_mixture(x, p1)
+
+cat("Bimodal? ", is_bimodal(x), "\n")
+
+
+set.seed(2)
+grid_p1 <- seq(0.05, 0.95, by = 0.05)
+flags   <- sapply(grid_p1, function(p) is_bimodal(rmix_norm(n, p)))
+res <- data.frame(p1 = grid_p1, bimodal = flags)
+print(res)
+
+
+rng <- range(res$p1[res$bimodal])
+cat("Empirical bimodal range (approx.): [",
+    sprintf("%.2f, %.2f", rng[1], rng[2]), "]\n", sep = "")
+
+```
+# Question
+Simulate a continuous Exponential-Gamma mixture. Suppose that the rate parameter 
+\(\Lambda\) has \( \text{Gamma}(r, \beta) \) distribution and \(Y\) has 
+\(\text{Exp}(\Lambda)\) distribution. That is,  
+
+\[
+(Y \mid \Lambda = \lambda) \sim f_Y(y \mid \lambda) = \lambda e^{-\lambda y}.
+\]
+
+Generate 1000 random observations from this mixture with \( r = 4 \) and 
+\(\beta = 2\).
+
+# Answer
+```{r}
+
+set.seed(123)
+
+n     <- 1000  
+r     <- 4     
+beta  <- 2     
+
+
+lambda <- rgamma(n, shape = r, rate = beta)
+
+
+y <- rexp(n, rate = lambda)
+lomax_pdf <- function(x, r, beta) r * beta^r / (beta + x)^(r + 1)
+
+hist(y, prob = TRUE, breaks = 40,
+     main = "Exponential–Gamma Mixture (n = 1000)",
+     xlab = "y")
+curve(lomax_pdf(x, r, beta), add = TRUE, lwd = 2)
+
+```
+
+# Question
+Write a function to compute a Monte Carlo estimate of the Beta(3,3) cdf, and use the function to estimate $F(x)$ for $x = 0.1,0.2,...,0.9$.Compare the estimates with the values returned by the pbeta function in R.
+
+# Answer
+We need to estimate function $$F(x) = \frac{1}{\text{Beta}(3,3)}\int_{0}^{x} x^2(1-x)^2 \,\mathrm{d}x.$$ 
+Let $U$ be a random variable with uniform distribution $U(0,x)$, hence $F(x) = \frac{1}{\text{Beta}(3,3)} \mathbb{E}[xf(U)]$
+
+
+```{r}
+f<-function(x){
+  x^2*(1-x)^2
+}
+set.seed(123)
+n<-1e6
+F <- function(x_vec) {
+  vapply(x_vec, function(x) {
+    x * mean(f(runif(n, 0, x))) / beta(3, 3)
+  }, numeric(1))
+}
+result<-data.frame(x=(1:9)/10,F = F((1:9)/10),pbeta = pbeta((1:9)/10,3,3))
+result
+```
+
+# Question
+In Example 6.7, the control variate approach was illustrated for Monte Carlo integration of
+
+\[
+\theta = \int_0^1 e^x \, dx.
+\]
+
+Now consider the **antithetic variate** approach. Compute 
+\[
+\operatorname{Cov}(e^U, e^{1-U}) 
+\quad \text{and} \quad 
+\operatorname{Var}(e^U + e^{1-U}),
+\]
+where \( U \sim \mathrm{Uniform}(0,1) \).  What is the **percent reduction in variance** of \( \hat{\theta} \) that can be achieved using antithetic variates (compared with simple Monte Carlo)?
+
+
+# Answer
+```{r}
+set.seed(123)
+n <- 1e6
+U <- runif(n)
+
+# Compute transformations
+X1 <- exp(U)
+X2 <- exp(1 - U)
+
+# Covariance and variances
+cov_X1_X2 <- cov(X1, X2)
+var_X1 <- var(X1)
+var_antithetic <- var((X1 + X2) / 2)
+
+# Percent reduction in variance
+var_simple <- var_X1
+reduction_percent <- (1 - var_antithetic / var_simple) * 100
+
+# Results
+cat("Cov(e^U, e^{1-U}) =", cov_X1_X2, "\n")
+cat("Var(e^U) =", var_X1, "\n")
+cat("Var((e^U + e^{1-U})/2) =", var_antithetic, "\n")
+cat("Percent variance reduction =", reduction_percent, "%\n")
+
+```
+
+# Question 
+
+Find two importance functions \( f_1 \) and \( f_2 \) that are supported on \( (1, \infty) \)
+and are “close” to
+
+\[
+g(x) = \frac{x^2}{\sqrt{2\pi}} e^{-x^2/2}, \quad x > 1.
+\]
+
+Which of your two importance functions should produce the smaller variance in estimating
+
+\[
+\int_1^\infty \frac{x^2}{\sqrt{2\pi}} e^{-x^2/2} \, dx
+\]
+
+by importance sampling? Explain.
+
+# Answer
+
+We estimate
+\[
+I=\int_{1}^{\infty} g(x)\,dx,\qquad g(x)=\frac{x^2}{\sqrt{2\pi}}e^{-x^2/2}=x^2\phi(x),
+\]
+where \(\phi(x)=\frac{1}{\sqrt{2\pi}}e^{-x^2/2}\). For a proposal \(f\) on \((1,\infty)\), the IS weight is
+\[
+w(x)=\frac{g(x)}{f(x)},\qquad \mathrm{Var}(\hat I_n)=\frac{1}{n}\,\mathrm{Var}_f[w(X)].
+\]
+
+We compare the following proposals:
+
+### 1) Truncated standard normal
+\[
+f_1(x)=\frac{\phi(x)}{1-\Phi(1)},\quad x>1,\qquad T:=1-\Phi(1),\ \ \varphi_1:=\phi(1).
+\]
+Then
+\[
+w_1(x)=\frac{g(x)}{f_1(x)}=x^2\,T.
+\]
+Hence
+\[
+\mathrm{Var}_{f_1}(w_1)=T^2\,\mathrm{Var}(X^2\mid X>1).
+\]
+Using tail-moment recurrences for the standard normal,
+\[
+\int_{1}^{\infty}x^2\phi(x)\,dx=\varphi_1+T,\qquad 
+\int_{1}^{\infty}x^4\phi(x)\,dx=4\varphi_1+3T.
+\]
+Therefore
+\[
+\mathbb{E}[X^2\mid X>1]=\frac{\varphi_1+T}{T},\qquad
+\mathbb{E}[X^4\mid X>1]=\frac{4\varphi_1+3T}{T},
+\]
+\[
+\boxed{\ \mathrm{Var}_{f_1}(w_1)
+=T^2\!\left(\frac{4\varphi_1+3T}{T}-\Big(\frac{\varphi_1+T}{T}\Big)^2\right)\ }.
+\]
+
+### 2) “Rayleigh-type” proposal \(f_2(x)\propto x e^{-x^2/2}\) on \((1,\infty)\)
+Since
+\[
+\int_{1}^{\infty} x e^{-x^2/2}\,dx = e^{-1/2},
+\]
+the normalized density is
+\[
+f_2(x)=e^{1/2}\,x\,e^{-x^2/2},\quad x>1.
+\]
+Then
+\[
+w_2(x)=\frac{x^2\phi(x)}{e^{1/2}x e^{-x^2/2}}=\frac{x}{\sqrt{2\pi}\,e^{1/2}}
+\quad\Rightarrow\quad 
+\mathrm{Var}_{f_2}(w_2)=\frac{1}{2\pi e}\,\mathrm{Var}_{f_2}(X).
+\]
+Moments under \(f_2\) follow from
+\[
+\mathbb{E}_{f_2}[X^k]=e^{1/2}\int_{1}^{\infty}x^{k+1}e^{-x^2/2}\,dx.
+\]
+In particular,
+\[
+\int_{1}^{\infty}x^3 e^{-x^2/2}\,dx
+=\Big[-2(u+1)e^{-u}\Big]_{u=x^2/2,\,1/2}^{\infty}
+=3e^{-1/2}\ \Rightarrow\ \mathbb{E}_{f_2}[X^2]=3,
+\]
+and
+\[
+\int_{1}^{\infty}x^2 e^{-x^2/2}\,dx
+=e^{-1/2}+\int_{1}^{\infty}e^{-x^2/2}\,dx
+=e^{-1/2}+\sqrt{2\pi}\,T,
+\]
+so
+\[
+\mathbb{E}_{f_2}[X]=e^{1/2}\!\left(e^{-1/2}+\sqrt{2\pi}\,T\right)
+=1+\sqrt{2\pi e}\,T.
+\]
+Therefore
+\[
+\mathrm{Var}_{f_2}(X)=\mathbb{E}_{f_2}[X^2]-\mathbb{E}_{f_2}[X]^2
+=3-\big(1+\sqrt{2\pi e}\,T\big)^2,
+\]
+and
+\[
+\boxed{\ \mathrm{Var}_{f_2}(w_2)=\frac{1}{2\pi e}\left[\,3-\big(1+\sqrt{2\pi e}\,T\big)^2\right]\ }.
+\]
+
+### Comparison & Conclusion
+Both proposals have Gaussian-type tails \(e^{-x^2/2}\), but the weights scale differently:
+\[
+w_1(x)\propto x^2,\qquad w_2(x)\propto x.
+\]
+Because linear growth produces smaller dispersion than quadratic growth on the same tail, we obtain
+\[
+\mathrm{Var}_{f_2}(w_2) < \mathrm{Var}_{f_1}(w_1),
+\]
+so **\(f_2(x)=e^{1/2}x e^{-x^2/2}\) yields the smaller IS variance** for estimating \(I\).
+
+
+
+
+
+
+
+
+```{r}
+## ---------- Setup ----------
+phi  <- function(x) dnorm(x)                   # N(0,1) pdf
+Phi  <- function(x) pnorm(x)                   # N(0,1) cdf
+
+## Targets
+Ttail <- 1 - Phi(1)        # tail mass P(X>1)
+phi1  <- phi(1)
+
+## ----- Analytic variance under f1 (truncated N(0,1)) -----
+# Tail integrals via recurrence:
+I2 <- 1*phi1 + Ttail              # ∫_{1}^∞ x^2 φ(x) dx
+I4 <- (1^3 + 3*1)*phi1 + 3*Ttail  # ∫_{1}^∞ x^4 φ(x) dx
+E2 <- I2 / Ttail
+E4 <- I4 / Ttail
+Var_X2_trunc <- E4 - E2^2
+Var_w1_analytic <- Ttail^2 * Var_X2_trunc
+
+## ----- Analytic variance under f2 (normalized x e^{-x^2/2}) -----
+# f2(x) = e^{1/2} x e^{-x^2/2}, x>1
+# constants
+c2_sq <- 1/(2*pi*exp(1))  # (1/(sqrt(2π) e^{1/2}))^2
+
+# Compute E[X] and E[X^2] under f2 by numerical integration:
+f2_pdf <- function(x) ifelse(x>1, exp(0.5) * x * exp(-x^2/2), 0)
+
+Ex_f2 <- integrate(function(x) x * f2_pdf(x), lower=1, upper=Inf, rel.tol=1e-12)$value
+Ex2_f2 <- integrate(function(x) x^2 * f2_pdf(x), lower=1, upper=Inf, rel.tol=1e-12)$value
+VarX_f2 <- Ex2_f2 - Ex_f2^2
+
+Var_w2_analytic <- c2_sq * VarX_f2
+
+cat(sprintf("Analytic Var under f1: %.9f\n", Var_w1_analytic))
+cat(sprintf("Analytic Var under f2: %.9f\n", Var_w2_analytic))
+
+## ---------- Monte Carlo verification ----------
+set.seed(123)
+
+n <- 2e5  # increase for higher precision
+
+## --- Sample from f1: truncated N(0,1) on (1,∞) by inversion ---
+U1 <- runif(n)
+X1 <- qnorm(Phi(1) + U1 * (1 - Phi(1)))  # conditional inverse CDF
+w1 <- (1 - Phi(1)) * X1^2                # weight g/f1
+
+## --- Sample from f2: Rayleigh tail on (1,∞) by inversion ---
+# For Rayleigh F(x)=1 - exp(-x^2/2); condition on >1:
+# F_tr(x) = (F(x) - F(1)) / (1 - F(1)) -> invert:
+# exp(-x^2/2) = exp(-1/2) * (1 - U)  =>  x = sqrt(1 - 2*log(1 - U))
+U2 <- runif(n)
+X2 <- sqrt(1 - 2*log(1 - U2))
+w2 <- X2 / (sqrt(2*pi) * exp(0.5))
+
+mc_var_w1 <- var(w1)
+mc_var_w2 <- var(w2)
+
+cat(sprintf("MC Var under f1 (n=%d): %.9f\n", n, mc_var_w1))
+cat(sprintf("MC Var under f2 (n=%d): %.9f\n", n, mc_var_w2))
+
+## ---------- (Optional) check unbiasedness ----------
+# true integral I = ∫_1^∞ x^2 φ(x) dx = φ(1) + (1 - Φ(1))
+I_true <- phi1 + Ttail
+cat(sprintf("True integral I: %.9f\n", I_true))
+cat(sprintf("MC IS mean (f1): %.9f\n", mean(w1)))
+cat(sprintf("MC IS mean (f2): %.9f\n", mean(w2)))
+
+```
+
+
+
+
+
